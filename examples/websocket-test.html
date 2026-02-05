@@ -1,0 +1,621 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HangOut & Hangman - WebSocket Test Client</title>
+    <script src="https://cdn.socket.io/4.6.1/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.2);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: #2c3e50;
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            margin-bottom: 5px;
+        }
+        
+        .header p {
+            opacity: 0.8;
+            font-size: 14px;
+        }
+        
+        .content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            padding: 20px;
+        }
+        
+        .panel {
+            background: #f8f9fa;
+            border-radius: 8px;
+            padding: 20px;
+        }
+        
+        .panel h2 {
+            color: #2c3e50;
+            margin-bottom: 15px;
+            font-size: 18px;
+            border-bottom: 2px solid #667eea;
+            padding-bottom: 10px;
+        }
+        
+        .form-group {
+            margin-bottom: 15px;
+        }
+        
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            color: #555;
+            font-weight: 500;
+        }
+        
+        .form-group input,
+        .form-group select {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+        
+        .form-group input:focus,
+        .form-group select:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        button {
+            background: #667eea;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            transition: background 0.3s;
+            width: 100%;
+            margin-top: 10px;
+        }
+        
+        button:hover {
+            background: #5568d3;
+        }
+        
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        
+        .status {
+            padding: 10px;
+            border-radius: 5px;
+            margin-bottom: 15px;
+            font-size: 14px;
+        }
+        
+        .status.connected {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+        
+        .status.disconnected {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+        
+        .log {
+            background: #2c3e50;
+            color: #ecf0f1;
+            padding: 15px;
+            border-radius: 5px;
+            height: 400px;
+            overflow-y: auto;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            line-height: 1.6;
+        }
+        
+        .log-entry {
+            margin-bottom: 8px;
+            padding: 5px;
+            border-left: 3px solid #667eea;
+            padding-left: 10px;
+        }
+        
+        .log-entry.error {
+            border-left-color: #e74c3c;
+            background: rgba(231, 76, 60, 0.1);
+        }
+        
+        .log-entry.success {
+            border-left-color: #2ecc71;
+            background: rgba(46, 204, 113, 0.1);
+        }
+        
+        .log-entry.info {
+            border-left-color: #3498db;
+            background: rgba(52, 152, 219, 0.1);
+        }
+        
+        .game-display {
+            background: white;
+            padding: 20px;
+            border-radius: 5px;
+            margin-top: 15px;
+            border: 2px solid #667eea;
+        }
+        
+        .word-display {
+            font-size: 32px;
+            font-weight: bold;
+            text-align: center;
+            letter-spacing: 10px;
+            margin: 20px 0;
+            color: #2c3e50;
+        }
+        
+        .hangman-art {
+            font-family: 'Courier New', monospace;
+            white-space: pre;
+            font-size: 14px;
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 5px;
+            margin: 15px 0;
+        }
+        
+        .guessed-letters {
+            text-align: center;
+            margin: 15px 0;
+        }
+        
+        .letter-grid {
+            display: grid;
+            grid-template-columns: repeat(13, 1fr);
+            gap: 5px;
+            margin-top: 15px;
+        }
+        
+        .letter-btn {
+            padding: 10px;
+            font-size: 14px;
+            font-weight: bold;
+            margin: 0;
+        }
+        
+        .letter-btn.guessed {
+            background: #95a5a6;
+            cursor: not-allowed;
+        }
+        
+        .full-width {
+            grid-column: 1 / -1;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎮 HangOut & Hangman</h1>
+            <p>WebSocket Test Client</p>
+        </div>
+        
+        <div class="content">
+            <!-- Left Panel: Authentication & Room -->
+            <div>
+                <div class="panel">
+                    <h2>🔐 Authentication</h2>
+                    <div id="authStatus" class="status disconnected">Not authenticated</div>
+                    
+                    <div class="form-group">
+                        <label>Username</label>
+                        <input type="text" id="username" placeholder="Enter username" value="player1">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Password</label>
+                        <input type="password" id="password" placeholder="Enter password" value="password123">
+                    </div>
+                    
+                    <button onclick="register()">Register</button>
+                    <button onclick="login()">Login</button>
+                </div>
+                
+                <div class="panel">
+                    <h2>🏠 Room Management</h2>
+                    <div id="wsStatus" class="status disconnected">WebSocket disconnected</div>
+                    
+                    <div class="form-group">
+                        <label>Room ID</label>
+                        <input type="text" id="roomId" placeholder="Enter room ID or create new">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Room Password (optional)</label>
+                        <input type="password" id="roomPassword" placeholder="Leave empty if no password">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label>Category</label>
+                        <select id="category">
+                            <option value="">Random</option>
+                            <option value="animals">Animals</option>
+                            <option value="countries">Countries</option>
+                            <option value="technology">Technology</option>
+                            <option value="general">General</option>
+                        </select>
+                    </div>
+                    
+                    <button onclick="connectWS()">Connect WebSocket</button>
+                    <button onclick="createRoom()">Create Room</button>
+                    <button onclick="joinRoom()">Join Room</button>
+                    <button onclick="startGame()">Start Game</button>
+                </div>
+                
+                <div class="panel">
+                    <h2>🎯 Make a Guess</h2>
+                    <div class="letter-grid">
+                        <button class="letter-btn" onclick="makeGuess('A')">A</button>
+                        <button class="letter-btn" onclick="makeGuess('B')">B</button>
+                        <button class="letter-btn" onclick="makeGuess('C')">C</button>
+                        <button class="letter-btn" onclick="makeGuess('D')">D</button>
+                        <button class="letter-btn" onclick="makeGuess('E')">E</button>
+                        <button class="letter-btn" onclick="makeGuess('F')">F</button>
+                        <button class="letter-btn" onclick="makeGuess('G')">G</button>
+                        <button class="letter-btn" onclick="makeGuess('H')">H</button>
+                        <button class="letter-btn" onclick="makeGuess('I')">I</button>
+                        <button class="letter-btn" onclick="makeGuess('J')">J</button>
+                        <button class="letter-btn" onclick="makeGuess('K')">K</button>
+                        <button class="letter-btn" onclick="makeGuess('L')">L</button>
+                        <button class="letter-btn" onclick="makeGuess('M')">M</button>
+                        <button class="letter-btn" onclick="makeGuess('N')">N</button>
+                        <button class="letter-btn" onclick="makeGuess('O')">O</button>
+                        <button class="letter-btn" onclick="makeGuess('P')">P</button>
+                        <button class="letter-btn" onclick="makeGuess('Q')">Q</button>
+                        <button class="letter-btn" onclick="makeGuess('R')">R</button>
+                        <button class="letter-btn" onclick="makeGuess('S')">S</button>
+                        <button class="letter-btn" onclick="makeGuess('T')">T</button>
+                        <button class="letter-btn" onclick="makeGuess('U')">U</button>
+                        <button class="letter-btn" onclick="makeGuess('V')">V</button>
+                        <button class="letter-btn" onclick="makeGuess('W')">W</button>
+                        <button class="letter-btn" onclick="makeGuess('X')">X</button>
+                        <button class="letter-btn" onclick="makeGuess('Y')">Y</button>
+                        <button class="letter-btn" onclick="makeGuess('Z')">Z</button>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Right Panel: Game Display & Logs -->
+            <div>
+                <div class="panel">
+                    <h2>🎮 Game Display</h2>
+                    <div id="gameDisplay" class="game-display">
+                        <div style="text-align: center; color: #999; padding: 40px;">
+                            No active game. Create or join a room to start playing!
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="panel">
+                    <h2>📋 Event Log</h2>
+                    <div id="log" class="log"></div>
+                    <button onclick="clearLog()" style="margin-top: 10px;">Clear Log</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const BASE_URL = 'http://localhost:3000';
+        let authToken = null;
+        let socket = null;
+        let currentRoomId = null;
+        let guessedLetters = new Set();
+
+        // Logging
+        function log(message, type = 'info') {
+            const logDiv = document.getElementById('log');
+            const entry = document.createElement('div');
+            entry.className = `log-entry ${type}`;
+            const timestamp = new Date().toLocaleTimeString();
+            entry.textContent = `[${timestamp}] ${message}`;
+            logDiv.appendChild(entry);
+            logDiv.scrollTop = logDiv.scrollHeight;
+        }
+
+        function clearLog() {
+            document.getElementById('log').innerHTML = '';
+        }
+
+        // Authentication
+        async function register() {
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            
+            try {
+                const response = await fetch(`${BASE_URL}/api/auth/register`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password })
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    log(`✅ Registered: ${data.user.username}`, 'success');
+                    document.getElementById('authStatus').textContent = `Registered: ${data.user.username}`;
+                } else {
+                    log(`❌ Registration failed: ${data.error}`, 'error');
+                }
+            } catch (error) {
+                log(`❌ Error: ${error.message}`, 'error');
+            }
+        }
+
+        async function login() {
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            
+            try {
+                const response = await fetch(`${BASE_URL}/api/auth/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password })
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    authToken = data.token;
+                    log(`✅ Logged in: ${data.user.username}`, 'success');
+                    log(`🔑 Token: ${authToken.substring(0, 20)}...`, 'info');
+                    document.getElementById('authStatus').className = 'status connected';
+                    document.getElementById('authStatus').textContent = `Logged in: ${data.user.username}`;
+                } else {
+                    log(`❌ Login failed: ${data.error}`, 'error');
+                }
+            } catch (error) {
+                log(`❌ Error: ${error.message}`, 'error');
+            }
+        }
+
+        // WebSocket
+        function connectWS() {
+            if (!authToken) {
+                log('❌ Please login first', 'error');
+                return;
+            }
+            
+            socket = io(BASE_URL, {
+                auth: { token: authToken }
+            });
+            
+            socket.on('connect', () => {
+                log('🔌 WebSocket connected', 'success');
+                document.getElementById('wsStatus').className = 'status connected';
+                document.getElementById('wsStatus').textContent = 'WebSocket connected';
+            });
+            
+            socket.on('disconnect', () => {
+                log('🔌 WebSocket disconnected', 'error');
+                document.getElementById('wsStatus').className = 'status disconnected';
+                document.getElementById('wsStatus').textContent = 'WebSocket disconnected';
+            });
+            
+            socket.on('room_joined', (data) => {
+                log(`✅ Joined room: ${data.room.id}`, 'success');
+                currentRoomId = data.room.id;
+                document.getElementById('roomId').value = data.room.id;
+            });
+            
+            socket.on('player_joined', (data) => {
+                log(`👤 ${data.player.username} joined (${data.playerCount} players)`, 'info');
+            });
+            
+            socket.on('player_left', (data) => {
+                log(`👋 ${data.player.username} left (${data.playerCount} players)`, 'info');
+            });
+            
+            socket.on('game_started', (data) => {
+                log('🎮 Game started!', 'success');
+                guessedLetters.clear();
+                updateGameDisplay(data);
+            });
+            
+            socket.on('game_state_update', (data) => {
+                const result = data.lastGuess.success ? '✅' : '❌';
+                log(`${result} ${data.lastGuess.player} guessed ${data.lastGuess.letter}`, 'info');
+                updateGameDisplay(data);
+            });
+            
+            socket.on('turn_changed', (data) => {
+                log(`🔄 ${data.message}`, 'info');
+            });
+            
+            socket.on('game_ended', (data) => {
+                const emoji = data.result === 'win' ? '🎉' : '💀';
+                log(`${emoji} Game ended: ${data.result.toUpperCase()}! Word was: ${data.word}`, 'success');
+                updateGameDisplay(data, true);
+            });
+            
+            socket.on('error', (data) => {
+                log(`❌ Error: ${data.message}`, 'error');
+            });
+        }
+
+        // Room Management
+        async function createRoom() {
+            if (!authToken) {
+                log('❌ Please login first', 'error');
+                return;
+            }
+            
+            const category = document.getElementById('category').value;
+            const password = document.getElementById('roomPassword').value;
+            
+            try {
+                const response = await fetch(`${BASE_URL}/api/rooms`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${authToken}`
+                    },
+                    body: JSON.stringify({
+                        category: category || null,
+                        password: password || null,
+                        maxPlayers: 6
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    currentRoomId = data.room.id;
+                    document.getElementById('roomId').value = data.room.id;
+                    log(`✅ Room created: ${data.room.id}`, 'success');
+                } else {
+                    log(`❌ Failed to create room: ${data.error}`, 'error');
+                }
+            } catch (error) {
+                log(`❌ Error: ${error.message}`, 'error');
+            }
+        }
+
+        function joinRoom() {
+            if (!socket) {
+                log('❌ Please connect WebSocket first', 'error');
+                return;
+            }
+            
+            const roomId = document.getElementById('roomId').value;
+            const password = document.getElementById('roomPassword').value;
+            
+            if (!roomId) {
+                log('❌ Please enter room ID', 'error');
+                return;
+            }
+            
+            socket.emit('join_room', {
+                roomId: roomId,
+                password: password || null
+            });
+        }
+
+        function startGame() {
+            if (!socket || !currentRoomId) {
+                log('❌ Please join a room first', 'error');
+                return;
+            }
+            
+            socket.emit('start_game', { roomId: currentRoomId });
+        }
+
+        function makeGuess(letter) {
+            if (!socket || !currentRoomId) {
+                log('❌ Please join a room first', 'error');
+                return;
+            }
+            
+            socket.emit('make_guess', {
+                roomId: currentRoomId,
+                letter: letter
+            });
+        }
+
+        // Game Display
+        function updateGameDisplay(data, gameEnded = false) {
+            const gameState = data.gameState;
+            const displayDiv = document.getElementById('gameDisplay');
+            
+            // Update guessed letters
+            if (gameState.guessedLetters) {
+                gameState.guessedLetters.forEach(letter => guessedLetters.add(letter));
+            }
+            
+            // Update letter buttons
+            document.querySelectorAll('.letter-btn').forEach(btn => {
+                const letter = btn.textContent;
+                if (guessedLetters.has(letter)) {
+                    btn.classList.add('guessed');
+                    btn.disabled = true;
+                } else {
+                    btn.classList.remove('guessed');
+                    btn.disabled = false;
+                }
+            });
+            
+            displayDiv.innerHTML = `
+                <div class="word-display">${gameState.hiddenWord}</div>
+                <div class="hangman-art">${data.hangmanArt}</div>
+                <div class="guessed-letters">
+                    <strong>Guessed Letters:</strong> ${gameState.guessedLetters.join(', ') || 'None'}
+                </div>
+                <div style="text-align: center; margin: 10px 0;">
+                    <strong>Remaining Guesses:</strong> ${gameState.remainingGuesses} / ${gameState.maxIncorrectGuesses}
+                </div>
+                ${gameEnded ? `
+                    <div style="text-align: center; font-size: 24px; font-weight: bold; color: ${data.result === 'win' ? '#2ecc71' : '#e74c3c'}; margin: 20px 0;">
+                        ${data.result === 'win' ? '🎉 YOU WIN! 🎉' : '💀 GAME OVER 💀'}
+                    </div>
+                    <div style="text-align: center; font-size: 18px; margin: 10px 0;">
+                        The word was: <strong>${data.word}</strong>
+                    </div>
+                ` : `
+                    <div style="text-align: center; margin: 10px 0;">
+                        <strong>Current Turn:</strong> ${gameState.currentPlayer.username}
+                    </div>
+                `}
+                <div style="margin-top: 15px;">
+                    <strong>Players & Scores:</strong>
+                    <ul style="list-style: none; padding: 10px 0;">
+                        ${gameState.players.map(p => `
+                            <li style="padding: 5px 0;">
+                                ${p.username}: ${p.score} points
+                                ${p.isWordMaster ? '👑' : ''}
+                            </li>
+                        `).join('')}
+                    </ul>
+                </div>
+            `;
+        }
+
+        // Initial log message
+        log('🎮 Welcome to HangOut & Hangman Test Client!', 'success');
+        log('📝 Instructions:', 'info');
+        log('1. Register or login with your credentials', 'info');
+        log('2. Connect WebSocket', 'info');
+        log('3. Create a new room or join existing one', 'info');
+        log('4. Start the game and make guesses!', 'info');
+    </script>
+</body>
+</html>
